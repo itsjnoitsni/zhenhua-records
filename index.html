@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>振华团伙跑图记录</title>
+<style>
+:root{--bg:#0b0f14;--card:#151c26;--card2:#1b2432;--line:#263244;--text:#e8eef6;--muted:#8fa3ba;--accent:#b6e61e;--cyan:#22c3d6;--gold:#f5c542;--pink:#ff5c8a;--purple:#a78bfa;--orange:#f59e0b;--red:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:14px 12px 60px;max-width:860px;margin:0 auto}
+h1{font-size:26px;display:flex;align-items:baseline;gap:10px}
+h1 small{font-size:14px;color:var(--muted);font-weight:400}
+.checker{height:10px;margin:10px 0 14px;background:repeating-conic-gradient(#2a3648 0 25%,#121922 0 50%) 0 0/20px 10px;border-radius:3px;opacity:.7}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:560px){.board{grid-template-columns:repeat(2,1fr)}}
+.member{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.member .nm{font-size:14px;display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.member .big{font-size:30px;font-weight:700;line-height:1.15}
+.member .big span{font-size:13px;color:var(--muted);font-weight:400}
+.member .sub{font-size:12px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+.chip{border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:999px;padding:7px 14px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--cyan);color:#04222a;border-color:var(--cyan);font-weight:700}
+.chip.filter.on{background:var(--accent);color:#1a2602;border-color:var(--accent)}
+.chip.king.on{background:var(--gold);color:#2a1e02;border-color:var(--gold)}
+input[type=search],input[type=text],select{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-size:15px;width:100%}
+.muted{color:var(--muted);font-size:13px}
+.map{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.map h3{font-size:17px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.map h3 .note{font-size:12px;color:var(--muted);font-weight:400}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:560px){.cells{grid-template-columns:repeat(2,1fr)}}
+.cell{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer;text-align:left;color:var(--text);width:100%}
+.cell:active{transform:scale(.98)}
+.cell .who{font-size:12px;color:var(--muted);display:flex;gap:5px;align-items:center}
+.cell .score{font-size:19px;font-weight:700;margin:2px 0}
+.cell .meta{font-size:12px;color:var(--muted)}
+.cell.win{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.cell .crown{color:var(--gold)}
+.kingrow{margin-top:8px;background:#241d08;border:1px solid #4a3a10;border-radius:12px;padding:8px 10px;font-size:14px}
+.kingrow b{color:var(--gold)}
+.kingrow .beat{color:var(--accent);font-weight:700}
+.act{font-size:13px;color:var(--muted);padding:6px 0;border-bottom:1px dashed var(--line)}
+.act:last-child{border-bottom:none}
+.btn{background:var(--accent);color:#1a2602;border:none;border-radius:10px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer}
+.btn.ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+#gate{max-width:360px;margin:16vh auto 0;text-align:center}
+#gate .car{font-size:56px}
+#gate h1{justify-content:center;margin:10px 0 4px}
+#gate input{text-align:center;font-size:18px;margin:16px 0 10px;letter-spacing:2px}
+#gate .btn{width:100%}
+.err{color:var(--red);font-size:14px;min-height:20px;margin-top:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.modal.open{display:flex}
+.sheet{background:var(--card);border-radius:20px 20px 0 0;padding:18px;width:100%;max-width:520px}
+.sheet h3{margin-bottom:12px}
+.sheet label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
+.sheet .row{margin-top:16px}
+.sheet .btn{flex:1}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#22314a;color:var(--text);padding:10px 18px;border-radius:999px;font-size:14px;display:none;z-index:60;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.hidden{display:none!important}
+.topbar{display:flex;justify-content:space-between;align-items:center}
+.linkbtn{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div id="gate" class="hidden">
+  <div class="car">🏎️</div>
+  <h1>振华团伙跑图记录</h1>
+  <p class="muted">输入暗号才能查看</p>
+  <input id="gatePw" type="password" placeholder="暗号" autocomplete="current-password">
+  <button class="btn" id="gateBtn">进入</button>
+  <div class="err" id="gateErr"></div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="topbar">
+    <h1>跑图记录 <small id="mapCount"></small></h1>
+    <button class="linkbtn" id="lockBtn">🔒 锁定</button>
+  </div>
+  <div class="checker"></div>
+  <div class="board" id="board"></div>
+
+  <div class="panel">
+    <div class="row"><span class="muted">我是</span><span id="meChips" class="row"></span></div>
+    <div class="row muted" id="meStat"></div>
+    <div class="row"><input type="search" id="search" placeholder="搜地图名，比如 66号公路"></div>
+    <div class="row">
+      <select id="sortSel" style="flex:1">
+        <option value="orig">原表顺序</option>
+        <option value="name">按地图名</option>
+        <option value="gap">按我与图王差距（小到大）</option>
+      </select>
+    </div>
+    <div class="row" id="filterChips"></div>
+    <div class="row">
+      <button class="chip king" id="kingToggle">🏆 车王对比</button>
+      <button class="chip" id="addMapBtn">＋ 新增地图</button>
+      <button class="chip" id="refreshBtn">立即刷新</button>
+      <span class="muted" id="syncStat"></span>
+    </div>
+  </div>
+
+  <div id="maps"></div>
+
+  <div class="panel">
+    <h3 style="margin-bottom:6px">最近修改</h3>
+    <div id="activity"></div>
+  </div>
+  <div class="panel hidden" id="kingExtrasPanel">
+    <h3 style="margin-bottom:6px">🏆 其他车王记录（表格里没有的图）</h3>
+    <div id="kingExtras"></div>
+  </div>
+</div>
+
+<div class="modal" id="editModal">
+  <div class="sheet">
+    <h3 id="editTitle"></h3>
+    <label>成绩（照 1.16.76 这样写，没跑填 x 或留空）</label>
+    <input type="text" id="editScore" inputmode="decimal" placeholder="1.16.76">
+    <label>日期（照 12.30 这样写，可留空）</label>
+    <input type="text" id="editDate" placeholder="12.30">
+    <div class="err" id="editErr"></div>
+    <div class="row">
+      <button class="btn ghost" id="editCancel">取消</button>
+      <button class="btn" id="editSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const MEMBERS=[["laojie","振华老祖","#ff5c8a"],["banji","扳机振华","#22c3d6"],["laonian","老年人","#f59e0b"],["dengxin","邓芯","#a78bfa"]];
+const MNAME=Object.fromEntries(MEMBERS.map(m=>[m[0],m[1]]));
+const MCOLOR=Object.fromEntries(MEMBERS.map(m=>[m[0],m[2]]));
+const GATE_HASH="01e506b177b5a719ac4f2340995501c9f72a8d984a178b70e38bf20a9d4b0e23";
+const _k=atob("YTQ0NTZlZDdkZjU4ODU3NWZlOGQ=").split("").reverse().join("");
+const READ_URL="https://api.npoint.io/"+_k;
+const WRITE_URL="https://www.npoint.io/documents/"+_k;
+
+let doc=null, me=localStorage.getItem("zh_me")||"banji", filter="all", kingOn=false, query="", sortMode="orig";
+let editCtx=null, failCount=0, lockUntil=0;
+
+const $=id=>document.getElementById(id);
+function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",2600);}
+async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+
+function parseScore(raw){
+  const s=(raw||"").trim().replace(/：/g,":").replace(/。/g,".");
+  if(!s||/^[xX×]$/.test(s)||s==="未完成"||s==="未跑")return null;
+  const norm=s.replace(":",".");
+  if(!/^\d+(\.\d+){1,2}$/.test(norm))throw new Error("成绩格式不对：「"+raw+"」。照 1.16.76 这样写（分.秒.百分秒），没跑就填 x 或留空。");
+  const p=norm.split(".").map(Number),a=p[0],b=p[1];
+  if(p.length===3){if(b>=60)throw new Error("秒数不能超过 59");if(p[2]>=100)throw new Error("百分秒不能超过 99");return a*60000+b*1000+p[2]*10;}
+  if(a<=9){if(b>=60)throw new Error("秒数不能超过 59");return a*60000+b*1000;}
+  if(b>=100)throw new Error("百分秒不能超过 99");
+  return a*1000+b*10;
+}
+function fmtGap(ms){return (ms/1000).toFixed(2)+"s";}
+
+async function loadDoc(){
+  const r=await fetch(READ_URL+"?t="+Date.now(),{headers:{Accept:"application/json"}});
+  if(!r.ok)throw new Error("load "+r.status);
+  const d=await r.json();
+  if(!d||d.initialized!==true||!Array.isArray(d.maps))throw new Error("bad doc");
+  return d;
+}
+async function saveDoc(d){
+  const r=await fetch(WRITE_URL,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:JSON.stringify(d)})});
+  if(!r.ok)throw new Error("save "+r.status);
+}
+/* read-modify-write with version check + verify, bounded retries (mirrors Muse version) */
+async function mutate(apply){
+  for(let attempt=0;attempt<4;attempt++){
+    const cur=await loadDoc();
+    const draft=JSON.parse(JSON.stringify(cur));
+    const out=apply(draft);
+    draft.version=(cur.version||0)+1;
+    draft.updatedAt=new Date().toISOString();
+    await saveDoc(draft);
+    const after=await loadDoc();
+    if(after.version>=draft.version && out.verify(after)){doc=after;render();return out.value;}
+    doc=after;
+  }
+  throw new Error("同时有人在改，没保存上，再试一次。");
+}
+function pushActivity(d,text){
+  d.activity.unshift({id:"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),actor:MNAME[me]||"",text,createdAt:new Date().toISOString()});
+  d.activity=d.activity.slice(0,100);
+}
+
+function winners(map){
+  let best=null;
+  for(const r of map.records){if(r.scoreMs!=null&&(best===null||r.scoreMs<best))best=r.scoreMs;}
+  return best;
+}
+function stats(){
+  const s={};for(const [k] of MEMBERS)s[k]={wins:0,ran:0};
+  for(const m of doc.maps){const best=winners(m);
+    for(const r of m.records){if(r.scoreMs!=null){s[r.member].ran++;if(r.scoreMs===best)s[r.member].wins++;}}}
+  return s;
+}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function render(){
+  if(!doc)return;
+  $("mapCount").textContent=doc.maps.length+" 张地图";
+  const st=stats();
+  $("board").innerHTML=MEMBERS.map(([k,n,c])=>
+    `<div class="member"><div class="nm"><span class="dot" style="background:${c}"></span>${n}${st[k].wins>0&&st[k].wins===Math.max(...MEMBERS.map(m=>st[m[0]].wins))?" 👑":""}</div>
+     <div class="big">${st[k].wins}<span> 图王</span></div><div class="sub">已跑 ${st[k].ran}/${doc.maps.length}</div></div>`).join("");
+  $("meChips").innerHTML=MEMBERS.map(([k,n])=>`<button class="chip ${me===k?"on":""}" data-me="${k}">${n}</button>`).join("");
+  document.querySelectorAll("[data-me]").forEach(b=>b.onclick=()=>{me=b.dataset.me;localStorage.setItem("zh_me",me);render();});
+  $("meStat").textContent=`我有 ${st[me].wins} 个图王 · 已跑 ${st[me].ran} 张`;
+  const filters=[["all","全部地图"],["lead","我领先 👑"],["behind","我落后"],["notran","我未跑"]];
+  $("filterChips").innerHTML=filters.map(([k,n])=>`<button class="chip filter ${filter===k?"on":""}" data-f="${k}">${n}</button>`).join("");
+  document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;render();});
+  $("kingToggle").classList.toggle("on",kingOn);
+  $("syncStat").textContent="云端同步 · v"+doc.version;
+
+  let maps=[...doc.maps].sort((a,b)=>a.sort-b.sort||a.id-b.id);
+  if(sortMode==="name")maps.sort((a,b)=>a.name.localeCompare(b.name,"zh"));
+  if(sortMode==="gap")maps.sort((a,b)=>{
+    const g=m=>{const mine=m.records.find(r=>r.member===me),best=winners(m);
+      return (mine&&mine.scoreMs!=null&&best!=null)?mine.scoreMs-best:1e12;};
+    return g(a)-g(b);});
+  maps=maps.filter(m=>{
+    if(query&&!m.name.includes(query))return false;
+    const mine=m.records.find(r=>r.member===me),best=winners(m);
+    if(filter==="lead")return mine&&mine.scoreMs!=null&&mine.scoreMs===best;
+    if(filter==="behind")return mine&&mine.scoreMs!=null&&best!=null&&mine.scoreMs>best;
+    if(filter==="notran")return !mine||mine.scoreMs==null;
+    return true;
+  });
+
+  $("maps").innerHTML=maps.map(m=>{
+    const best=winners(m);
+    const cells=MEMBERS.map(([k,n,c])=>{
+      const r=m.records.find(x=>x.member===k)||{scoreText:"",dateText:"",scoreMs:null};
+      const win=r.scoreMs!=null&&r.scoreMs===best;
+      const meta=r.scoreMs==null?"未跑":(win?"图王":("+"+fmtGap(r.scoreMs-best)))+(r.dateText?" · "+esc(r.dateText):"");
+      return `<button class="cell ${win?"win":""}" data-edit="${m.uid}|${k}">
+        <div class="who"><span class="dot" style="background:${c}"></span>${n}${win?' <span class="crown">👑</span>':""}</div>
+        <div class="score">${esc(r.scoreText)||"—"}</div><div class="meta">${meta}</div></button>`;
+    }).join("");
+    let king="";
+    if(kingOn&&m.kingName){
+      let cmp="";
+      if(best!=null&&m.kingScoreMs!=null){
+        cmp=best<m.kingScoreMs?` · <span class="beat">🎉 已快过车王 ${fmtGap(m.kingScoreMs-best)}</span>`
+          :best===m.kingScoreMs?` · <span class="beat">与车王同速</span>`
+          :` · 离车王还差 ${fmtGap(best-m.kingScoreMs)}`;
+      }
+      king=`<div class="kingrow">🏆 车王 <b>${esc(m.kingName)}</b> ${esc(m.kingScoreText)}（${esc(m.kingSeason)}）${cmp}</div>`;
+    }
+    return `<div class="map"><h3>${esc(m.name)}${m.note?`<span class="note">${esc(m.note)}</span>`:""}</h3><div class="cells">${cells}</div>${king}</div>`;
+  }).join("")||`<div class="panel muted">没有符合条件的地图</div>`;
+  document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{
+    const [uid,member]=b.dataset.edit.split("|");openEdit(uid,member);});
+
+  $("activity").innerHTML=(doc.activity||[]).slice(0,20).map(a=>{
+    const t=new Date(a.createdAt);
+    const when=isNaN(t)?"":`${t.getMonth()+1}.${t.getDate()} ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`;
+    return `<div class="act">${esc(a.actor?a.actor+" ":"")}${esc(a.text)} <span style="float:right">${when}</span></div>`;
+  }).join("")||`<div class="act">暂无动态</div>`;
+
+  const extras=doc.kingExtras||[];
+  $("kingExtrasPanel").classList.toggle("hidden",!(kingOn&&extras.length));
+  if(kingOn)$("kingExtras").innerHTML=extras.map(e=>
+    `<div class="act">🏆 ${esc(e.mapName)} · <b>${esc(e.driver)}</b> ${esc(e.scoreText)}（${esc(e.season)}）</div>`).join("");
+}
+
+function openEdit(uid,member){
+  const m=doc.maps.find(x=>x.uid===uid);if(!m)return;
+  const r=m.records.find(x=>x.member===member)||{scoreText:"",dateText:""};
+  editCtx={uid,member};
+  $("editTitle").textContent=`${m.name} · ${MNAME[member]}`;
+  $("editScore").value=r.scoreText||"";$("editDate").value=r.dateText||"";
+  $("editErr").textContent="";
+  $("editModal").classList.add("open");
+  setTimeout(()=>$("editScore").focus(),50);
+}
+$("editCancel").onclick=()=>$("editModal").classList.remove("open");
+$("editModal").addEventListener("click",e=>{if(e.target.id==="editModal")e.target.classList.remove("open");});
+$("editSave").onclick=async()=>{
+  const scoreText=$("editScore").value.trim(),dateText=$("editDate").value.trim();
+  let scoreMs;
+  try{scoreMs=parseScore(scoreText);}catch(e){$("editErr").textContent=e.message;return;}
+  const {uid,member}=editCtx;
+  $("editSave").disabled=true;
+  try{
+    await mutate(d=>{
+      const m=d.maps.find(x=>x.uid===uid);if(!m)throw new Error("地图不存在了");
+      let r=m.records.find(x=>x.member===member);
+      if(!r){r={member,dateText:"",scoreText:"",scoreMs:null};m.records.push(r);}
+      const old=r.scoreText||"未跑";
+      r.scoreText=scoreText;r.dateText=dateText;r.scoreMs=scoreMs;
+      pushActivity(d,`把「${m.name}」${MNAME[member]}的成绩从 ${old} 改为 ${scoreText||"未跑"}`);
+      return {value:true,verify:after=>{const mm=after.maps.find(x=>x.uid===uid);
+        const rr=mm&&mm.records.find(x=>x.member===member);
+        return rr&&rr.scoreText===scoreText&&rr.dateText===dateText;}};
+    });
+    $("editModal").classList.remove("open");
+    toast("已保存，云端同步 ✅");
+  }catch(e){$("editErr").textContent=e.message;}
+  $("editSave").disabled=false;
+};
+
+$("search").addEventListener("input",e=>{query=e.target.value.trim();render();});
+$("sortSel").addEventListener("change",e=>{sortMode=e.target.value;render();});
+$("kingToggle").onclick=()=>{kingOn=!kingOn;render();};
+$("refreshBtn").onclick=async()=>{try{doc=await loadDoc();render();toast("已刷新");}catch(e){toast("刷新失败，稍后再试");}};
+$("addMapBtn").onclick=async()=>{
+  const name=prompt("新地图名字（全名）");if(!name||!name.trim())return;
+  try{
+    await mutate(d=>{
+      const uid="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+      d.maps.push({id:Math.max(0,...d.maps.map(m=>m.id))+1,uid,name:name.trim(),note:"",
+        sort:Math.max(0,...d.maps.map(m=>m.sort))+1,kingName:"",kingScoreText:"",kingScoreMs:null,
+        kingSeason:"",kingMapName:"",kingMatch:"",
+        records:MEMBERS.map(([k])=>({member:k,dateText:"",scoreText:"",scoreMs:null}))});
+      pushActivity(d,`新增了地图「${name.trim()}」`);
+      return {value:true,verify:after=>after.maps.some(m=>m.uid===uid)};
+    });
+    toast("地图已添加 ✅");
+  }catch(e){toast(e.message);}
+};
+$("lockBtn").onclick=()=>{localStorage.removeItem("zh_gate");location.reload();};
+
+async function refresh(silent){
+  try{
+    const d=await loadDoc();
+    if(!doc||d.version!==doc.version){
+      const had=!!doc;doc=d;render();
+      if(had&&!silent)toast("成绩已同步更新");
+    }
+  }catch(e){if(!silent)toast("同步失败，稍后再试");}
+}
+async function enter(){
+  $("gate").classList.add("hidden");$("app").classList.remove("hidden");
+  try{doc=await loadDoc();render();}
+  catch(e){$("maps").innerHTML=`<div class="panel">云端数据连不上，检查网络后点「立即刷新」。</div>`;}
+  setInterval(()=>refresh(true),6000);
+}
+async function tryGate(){
+  if(Date.now()<lockUntil){$("gateErr").textContent="输错太多次了，等一会儿再试。";return;}
+  const pw=$("gatePw").value;
+  const h=await sha256("zhenhua-gate-v1:"+pw);
+  if(h===GATE_HASH){localStorage.setItem("zh_gate","1");failCount=0;enter();}
+  else{
+    failCount++;
+    if(failCount>=5){lockUntil=Date.now()+60000;failCount=0;$("gateErr").textContent="暗号不对。输错太多次，锁定 1 分钟。";}
+    else $("gateErr").textContent="暗号不对，再想想。";
+  }
+}
+$("gateBtn").onclick=tryGate;
+$("gatePw").addEventListener("keydown",e=>{if(e.key==="Enter")tryGate();});
+if(localStorage.getItem("zh_gate")==="1")enter();
+else{$("gate").classList.remove("hidden");setTimeout(()=>$("gatePw").focus(),50);}
+</script>
+</body>
+</html>
