@@ -66,6 +66,13 @@ input[type=search],input[type=text],select{background:var(--card2);border:1px so
 .hidden{display:none!important}
 .topbar{display:flex;justify-content:space-between;align-items:center}
 .linkbtn{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer}
+.cell.mine{border-color:var(--cyan)}
+.cell.locked{cursor:default;opacity:.75}
+.cell.locked:active{transform:none}
+.cell .editHint{color:var(--cyan);font-size:11px}
+#gate input{margin:8px 0}
+.mapops{display:flex;gap:6px}
+.mapops button{background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:3px 9px;font-size:12px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -73,22 +80,23 @@ input[type=search],input[type=text],select{background:var(--card2);border:1px so
 <div id="gate" class="hidden">
   <div class="car">🏎️</div>
   <h1>振华团伙跑图记录</h1>
-  <p class="muted">输入暗号才能查看</p>
+  <p class="muted">用自己的账号登录，只能改自己的成绩</p>
+  <input id="gateAcct" type="text" placeholder="账号" autocomplete="username" autocapitalize="none">
   <input id="gatePw" type="password" placeholder="暗号" autocomplete="current-password">
-  <button class="btn" id="gateBtn">进入</button>
+  <button class="btn" id="gateBtn">登录</button>
   <div class="err" id="gateErr"></div>
 </div>
 
 <div id="app" class="hidden">
   <div class="topbar">
     <h1>跑图记录 <small id="mapCount"></small></h1>
-    <button class="linkbtn" id="lockBtn">🔒 锁定</button>
+    <span class="muted" id="whoAmI"></span> <button class="linkbtn" id="lockBtn">退出登录</button>
   </div>
   <div class="checker"></div>
   <div class="board" id="board"></div>
 
   <div class="panel">
-    <div class="row"><span class="muted">我是</span><span id="meChips" class="row"></span></div>
+    <div class="row muted" id="meLine"></div>
     <div class="row muted" id="meStat"></div>
     <div class="row"><input type="search" id="search" placeholder="搜地图名，比如 66号公路"></div>
     <div class="row">
@@ -141,7 +149,10 @@ input[type=search],input[type=text],select{background:var(--card2);border:1px so
 const MEMBERS=[["laojie","振华老祖","#ff5c8a"],["banji","扳机振华","#22c3d6"],["laonian","老年人","#f59e0b"],["dengxin","邓芯","#a78bfa"]];
 const MNAME=Object.fromEntries(MEMBERS.map(m=>[m[0],m[1]]));
 const MCOLOR=Object.fromEntries(MEMBERS.map(m=>[m[0],m[2]]));
-const GATE_HASH="01e506b177b5a719ac4f2340995501c9f72a8d984a178b70e38bf20a9d4b0e23";
+const ACCOUNTS={gzh:{member:"laojie",hash:"d45e119139cfd10d83c4067f0a55cbf5cd116281374076f92f5a253cf6a0015c"},
+ljw:{member:"banji",hash:"12b335293dd96c4f354eff617663b42b9406f7059430d3a5e2f57b61bfd84ba6",admin:true},
+zy:{member:"laonian",hash:"977e91bd390bdcd3ea8f3a89c9bebc9cf0db30debaa4fe680429314d678e8a5d"},
+dx:{member:"dengxin",hash:"50346c2c5d4de55516172cc07de7a242ac5059f8201f9c7a1ead80d671eb0937"}};
 /* CloudBase: fill env id + Publishable Key (designed to be public, RLS protects data) */
 const CB_ENV="depressed-narwhal-d9db1v4db99adc";
 const CB_KEY="eyJhbGciOiJSUzI1NiIsImtpZCI6IjhjNTJkODg4LTMzZWQtNGJiYy1hYWQzLTExYjlkZDMzOGRkNiJ9.eyJpc3MiOiJodHRwczovL2RlcHJlc3NlZC1uYXJ3aGFsLWQ5ZGIxdjRkYjk5YWRjLmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJkZXByZXNzZWQtbmFyd2hhbC1kOWRiMXY0ZGI5OWFkYyIsImV4cCI6NDEwMjMxMDIwNSwiaWF0IjoxNzk4NjI3MDA1LCJub25jZSI6IndUMjZZTzZ4UWlpTG9DemlEN1pmbGciLCJhdF9oYXNoIjoid1QyNllPNnhRaWlMb0N6aUQ3WmZsZyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJkZXByZXNzZWQtbmFyd2hhbC1kOWRiMXY0ZGI5OWFkYyIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.FOp1zYVglVfaV7khyHSGkxOa_h5-iNa7FLlRrY2hNlsi91Damsybnl72b2WCgvCcUqMkRHcuwM9ZhTUW86nkJp8cr1tfzJrv9YRaVouHGyck3_TsgkuWgPfgyUdRtA6gJazcS8-Bm1ekGepUXg1pieYsl0Ij5EEcaNvtwHlKEMlJl9knpQGD7SdpkhU9YCtntGij4ifoBity2JK6y2neoPrqLTjTWdSVHR-vDwdx6vjwYnvrilTRnPQtQdaWYGPijMLO09SBPd3AsOtxJ3JA-DuRewAKfnyAd1g1xXv_WyI8WEbKPADalVGXmQvJoY6a8qGdhOlcnmJKUg1wLFmvfnxZswjieo01TXWH3Urg7FmCeEvjIzg_xTenwXyf1r8gO70YXJcRuLW9o2tgF9i6ib3FXD-rnMj2V8uFZjZSKwcpBoiEjN_PMwlbpjIsQkDttdRsrG1NcOyBmabrErSWiRHzb_f5H-5EXDKBAgSZPGFkkN_atV8WaedaMKqEl1bEcskZS3d1C8tJFtoFpPwfOvZbvdCEMmMgXTfGXLhurIdVnLCcM4c3iTHfcf6uerfrdJOq_lVKPZQG_XZ2QSlrvRpLpWk1_ulnhoBo1_s1UaVs_yvydxxTF_R_hGiA6_EpplgdLkN590S8pl77HQ25e1RrWVLtYsy4HdJXLQuPrQ4";
@@ -149,7 +160,8 @@ const SB_ROW="https://"+CB_ENV+".api.tcloudbasegateway.com/v1/rdb/rest/records?i
 const SB_HEADERS={Authorization:"Bearer "+CB_KEY,"Content-Type":"application/json"};
 let lastUpdatedAt=null;
 
-let doc=null, me=localStorage.getItem("zh_me")||"banji", filter="all", kingOn=false, query="", sortMode="orig";
+let doc=null, acct=localStorage.getItem("zh_acct")||"", me=(ACCOUNTS[acct]||{}).member||"", filter="all", kingOn=false, query="", sortMode="orig";
+const isAdmin=()=>!!(ACCOUNTS[acct]&&ACCOUNTS[acct].admin);
 let editCtx=null, failCount=0, lockUntil=0;
 
 const $=id=>document.getElementById(id);
@@ -202,7 +214,7 @@ async function mutate(apply){
   throw new Error("同时有人在改，没保存上，再试一次。");
 }
 function pushActivity(d,text){
-  d.activity.unshift({id:"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),actor:MNAME[me]||"",text,createdAt:new Date().toISOString()});
+  d.activity.unshift({id:"a"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),actor:(MNAME[me]||"")+(acct?"("+acct+")":""),text,createdAt:new Date().toISOString()});
   d.activity=d.activity.slice(0,100);
 }
 
@@ -226,8 +238,8 @@ function render(){
   $("board").innerHTML=MEMBERS.map(([k,n,c])=>
     `<div class="member"><div class="nm"><span class="dot" style="background:${c}"></span>${n}${st[k].wins>0&&st[k].wins===Math.max(...MEMBERS.map(m=>st[m[0]].wins))?" 👑":""}</div>
      <div class="big">${st[k].wins}<span> 图王</span></div><div class="sub">已跑 ${st[k].ran}/${doc.maps.length}</div></div>`).join("");
-  $("meChips").innerHTML=MEMBERS.map(([k,n])=>`<button class="chip ${me===k?"on":""}" data-me="${k}">${n}</button>`).join("");
-  document.querySelectorAll("[data-me]").forEach(b=>b.onclick=()=>{me=b.dataset.me;localStorage.setItem("zh_me",me);render();});
+  $("whoAmI").textContent=MNAME[me]||"";
+  $("meLine").textContent=`登录为 ${MNAME[me]}（${acct}）${isAdmin()?" · 管理员":""} · 点自己那格改成绩，别人的改不了`;
   $("meStat").textContent=`我有 ${st[me].wins} 个图王 · 已跑 ${st[me].ran} 张`;
   const filters=[["all","全部地图"],["lead","我领先 👑"],["behind","我落后"],["notran","我未跑"]];
   $("filterChips").innerHTML=filters.map(([k,n])=>`<button class="chip filter ${filter===k?"on":""}" data-f="${k}">${n}</button>`).join("");
@@ -256,8 +268,9 @@ function render(){
       const r=m.records.find(x=>x.member===k)||{scoreText:"",dateText:"",scoreMs:null};
       const win=r.scoreMs!=null&&r.scoreMs===best;
       const meta=r.scoreMs==null?"未跑":(win?"图王":("+"+fmtGap(r.scoreMs-best)))+(r.dateText?" · "+esc(r.dateText):"");
-      return `<button class="cell ${win?"win":""}" data-edit="${m.uid}|${k}">
-        <div class="who"><span class="dot" style="background:${c}"></span>${n}${win?' <span class="crown">👑</span>':""}</div>
+      const canEdit=(k===me||isAdmin());
+      return `<button class="cell ${win?"win":""} ${canEdit?"mine":"locked"}" ${canEdit?`data-edit="${m.uid}|${k}"`:"disabled"}>
+        <div class="who"><span class="dot" style="background:${c}"></span>${n}${win?' <span class="crown">👑</span>':""}${canEdit?' <span class="editHint">✏️ 可改</span>':""}</div>
         <div class="score">${esc(r.scoreText)||"—"}</div><div class="meta">${meta}</div></button>`;
     }).join("");
     let king="";
@@ -270,10 +283,13 @@ function render(){
       }
       king=`<div class="kingrow">🏆 车王 <b>${esc(m.kingName)}</b> ${esc(m.kingScoreText)}（${esc(m.kingSeason)}）${cmp}</div>`;
     }
-    return `<div class="map"><h3>${esc(m.name)}${m.note?`<span class="note">${esc(m.note)}</span>`:""}</h3><div class="cells">${cells}</div>${king}</div>`;
+    const ops=isAdmin()?`<span class="mapops"><button data-rename="${m.uid}">改名</button><button data-delmap="${m.uid}">删除</button></span>`:"";
+    return `<div class="map"><h3><span>${esc(m.name)}${m.note?` <span class="note">${esc(m.note)}</span>`:""}</span>${ops}</h3><div class="cells">${cells}</div>${king}</div>`;
   }).join("")||`<div class="panel muted">没有符合条件的地图</div>`;
   document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{
     const [uid,member]=b.dataset.edit.split("|");openEdit(uid,member);});
+  document.querySelectorAll("[data-rename]").forEach(b=>b.onclick=()=>renameMap(b.dataset.rename));
+  document.querySelectorAll("[data-delmap]").forEach(b=>b.onclick=()=>deleteMap(b.dataset.delmap));
 
   $("activity").innerHTML=(doc.activity||[]).slice(0,20).map(a=>{
     const t=new Date(a.createdAt);
@@ -287,7 +303,26 @@ function render(){
     `<div class="act">🏆 ${esc(e.mapName)} · <b>${esc(e.driver)}</b> ${esc(e.scoreText)}（${esc(e.season)}）</div>`).join("");
 }
 
+async function renameMap(uid){
+  if(!isAdmin())return;
+  const m=doc.maps.find(x=>x.uid===uid);if(!m)return;
+  const name=prompt("地图改名",m.name);if(!name||!name.trim()||name.trim()===m.name)return;
+  try{await mutate(d=>{const mm=d.maps.find(x=>x.uid===uid);if(!mm)throw new Error("地图不存在了");
+    const old=mm.name;mm.name=name.trim();pushActivity(d,`把地图「${old}」改名为「${name.trim()}」`);
+    return {value:true,verify:after=>{const x=after.maps.find(y=>y.uid===uid);return x&&x.name===name.trim();}};});
+    toast("已改名 ✅");}catch(e){toast(e.message);}
+}
+async function deleteMap(uid){
+  if(!isAdmin())return;
+  const m=doc.maps.find(x=>x.uid===uid);if(!m)return;
+  if(!confirm(`确定删除地图「${m.name}」？四人的成绩都会一起删掉。`))return;
+  try{await mutate(d=>{const i=d.maps.findIndex(x=>x.uid===uid);if(i<0)throw new Error("地图不存在了");
+    d.maps.splice(i,1);pushActivity(d,`删除了地图「${m.name}」`);
+    return {value:true,verify:after=>!after.maps.some(x=>x.uid===uid)};});
+    toast("已删除");}catch(e){toast(e.message);}
+}
 function openEdit(uid,member){
+  if(member!==me&&!isAdmin()){toast("只能改自己的成绩");return;}
   const m=doc.maps.find(x=>x.uid===uid);if(!m)return;
   const r=m.records.find(x=>x.member===member)||{scoreText:"",dateText:""};
   editCtx={uid,member};
@@ -306,6 +341,7 @@ $("editSave").onclick=async()=>{
   const {uid,member}=editCtx;
   $("editSave").disabled=true;
   try{
+    if(member!==me&&!isAdmin())throw new Error("只能改自己的成绩");
     await mutate(d=>{
       const m=d.maps.find(x=>x.uid===uid);if(!m)throw new Error("地图不存在了");
       let r=m.records.find(x=>x.member===member);
@@ -342,7 +378,7 @@ $("addMapBtn").onclick=async()=>{
     toast("地图已添加 ✅");
   }catch(e){toast(e.message);}
 };
-$("lockBtn").onclick=()=>{localStorage.removeItem("zh_gate");location.reload();};
+$("lockBtn").onclick=()=>{localStorage.removeItem("zh_acct");localStorage.removeItem("zh_gate");localStorage.removeItem("zh_me");location.reload();};
 
 async function refresh(silent){
   try{
@@ -369,19 +405,21 @@ async function enter(){
 }
 async function tryGate(){
   if(Date.now()<lockUntil){$("gateErr").textContent="输错太多次了，等一会儿再试。";return;}
-  const pw=$("gatePw").value;
-  const h=await sha256("zhenhua-gate-v1:"+pw);
-  if(h===GATE_HASH){localStorage.setItem("zh_gate","1");failCount=0;enter();}
+  const a=$("gateAcct").value.trim().toLowerCase(),pw=$("gatePw").value;
+  const acc=ACCOUNTS[a];
+  const h=acc?await sha256("zhenhua-acct-v1:"+a+":"+pw):"";
+  if(acc&&h===acc.hash){acct=a;me=acc.member;localStorage.setItem("zh_acct",a);localStorage.removeItem("zh_gate");failCount=0;enter();}
   else{
     failCount++;
-    if(failCount>=5){lockUntil=Date.now()+60000;failCount=0;$("gateErr").textContent="暗号不对。输错太多次，锁定 1 分钟。";}
-    else $("gateErr").textContent="暗号不对，再想想。";
+    if(failCount>=5){lockUntil=Date.now()+60000;failCount=0;$("gateErr").textContent="账号或暗号不对。输错太多次，锁定 1 分钟。";}
+    else $("gateErr").textContent="账号或暗号不对，再想想。";
   }
 }
 $("gateBtn").onclick=tryGate;
 $("gatePw").addEventListener("keydown",e=>{if(e.key==="Enter")tryGate();});
-if(localStorage.getItem("zh_gate")==="1")enter();
-else{$("gate").classList.remove("hidden");setTimeout(()=>$("gatePw").focus(),50);}
+$("gateAcct").addEventListener("keydown",e=>{if(e.key==="Enter")$("gatePw").focus();});
+if(acct&&ACCOUNTS[acct])enter();
+else{$("gate").classList.remove("hidden");setTimeout(()=>$("gateAcct").focus(),50);}
 </script>
 </body>
 </html>
