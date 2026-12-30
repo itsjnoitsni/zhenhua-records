@@ -142,9 +142,12 @@ const MEMBERS=[["laojie","振华老祖","#ff5c8a"],["banji","扳机振华","#22c
 const MNAME=Object.fromEntries(MEMBERS.map(m=>[m[0],m[1]]));
 const MCOLOR=Object.fromEntries(MEMBERS.map(m=>[m[0],m[2]]));
 const GATE_HASH="01e506b177b5a719ac4f2340995501c9f72a8d984a178b70e38bf20a9d4b0e23";
-const _k=atob("YTQ0NTZlZDdkZjU4ODU3NWZlOGQ=").split("").reverse().join("");
-const READ_URL="https://api.npoint.io/"+_k;
-const WRITE_URL="https://www.npoint.io/documents/"+_k;
+/* CloudBase: fill env id + Publishable Key (designed to be public, RLS protects data) */
+const CB_ENV="depressed-narwhal-d9db1v4db99adc";
+const CB_KEY="eyJhbGciOiJSUzI1NiIsImtpZCI6IjhjNTJkODg4LTMzZWQtNGJiYy1hYWQzLTExYjlkZDMzOGRkNiJ9.eyJpc3MiOiJodHRwczovL2RlcHJlc3NlZC1uYXJ3aGFsLWQ5ZGIxdjRkYjk5YWRjLmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJkZXByZXNzZWQtbmFyd2hhbC1kOWRiMXY0ZGI5OWFkYyIsImV4cCI6NDEwMjMxMDIwNSwiaWF0IjoxNzk4NjI3MDA1LCJub25jZSI6IndUMjZZTzZ4UWlpTG9DemlEN1pmbGciLCJhdF9oYXNoIjoid1QyNllPNnhRaWlMb0N6aUQ3WmZsZyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJkZXByZXNzZWQtbmFyd2hhbC1kOWRiMXY0ZGI5OWFkYyIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.FOp1zYVglVfaV7khyHSGkxOa_h5-iNa7FLlRrY2hNlsi91Damsybnl72b2WCgvCcUqMkRHcuwM9ZhTUW86nkJp8cr1tfzJrv9YRaVouHGyck3_TsgkuWgPfgyUdRtA6gJazcS8-Bm1ekGepUXg1pieYsl0Ij5EEcaNvtwHlKEMlJl9knpQGD7SdpkhU9YCtntGij4ifoBity2JK6y2neoPrqLTjTWdSVHR-vDwdx6vjwYnvrilTRnPQtQdaWYGPijMLO09SBPd3AsOtxJ3JA-DuRewAKfnyAd1g1xXv_WyI8WEbKPADalVGXmQvJoY6a8qGdhOlcnmJKUg1wLFmvfnxZswjieo01TXWH3Urg7FmCeEvjIzg_xTenwXyf1r8gO70YXJcRuLW9o2tgF9i6ib3FXD-rnMj2V8uFZjZSKwcpBoiEjN_PMwlbpjIsQkDttdRsrG1NcOyBmabrErSWiRHzb_f5H-5EXDKBAgSZPGFkkN_atV8WaedaMKqEl1bEcskZS3d1C8tJFtoFpPwfOvZbvdCEMmMgXTfGXLhurIdVnLCcM4c3iTHfcf6uerfrdJOq_lVKPZQG_XZ2QSlrvRpLpWk1_ulnhoBo1_s1UaVs_yvydxxTF_R_hGiA6_EpplgdLkN590S8pl77HQ25e1RrWVLtYsy4HdJXLQuPrQ4";
+const SB_ROW="https://"+CB_ENV+".api.tcloudbasegateway.com/v1/rdb/rest/records?id=eq.1";
+const SB_HEADERS={Authorization:"Bearer "+CB_KEY,"Content-Type":"application/json"};
+let lastUpdatedAt=null;
 
 let doc=null, me=localStorage.getItem("zh_me")||"banji", filter="all", kingOn=false, query="", sortMode="orig";
 let editCtx=null, failCount=0, lockUntil=0;
@@ -167,15 +170,21 @@ function parseScore(raw){
 function fmtGap(ms){return (ms/1000).toFixed(2)+"s";}
 
 async function loadDoc(){
-  const r=await fetch(READ_URL+"?t="+Date.now(),{headers:{Accept:"application/json"}});
-  if(!r.ok)throw new Error("load "+r.status);
-  const d=await r.json();
-  if(!d||d.initialized!==true||!Array.isArray(d.maps))throw new Error("bad doc");
+  let r;
+  try{r=await fetch(SB_ROW+"&select=doc,updated_at",{headers:SB_HEADERS});}
+  catch(e){throw new Error("网络连不上，检查一下网络再试。");}
+  if(!r.ok)throw new Error("读取失败（"+r.status+"），稍后再试。");
+  const rows=await r.json();
+  const d=rows&&rows[0]&&rows[0].doc;
+  if(rows&&rows[0])lastUpdatedAt=rows[0].updated_at;
+  if(!d||d.initialized!==true||!Array.isArray(d.maps))throw new Error("数据还没初始化，联系扳机振华。");
   return d;
 }
 async function saveDoc(d){
-  const r=await fetch(WRITE_URL,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:JSON.stringify(d)})});
-  if(!r.ok)throw new Error("save "+r.status);
+  let r;
+  try{r=await fetch(SB_ROW,{method:"PATCH",headers:{...SB_HEADERS,Prefer:"return=minimal"},body:JSON.stringify({doc:d,updated_at:new Date().toISOString()})});}
+  catch(e){throw new Error("保存失败：网络连不上，检查一下网络再点保存。");}
+  if(!r.ok)throw new Error("保存失败（"+r.status+"），稍后再试。");
 }
 /* read-modify-write with version check + verify, bounded retries (mirrors Muse version) */
 async function mutate(apply){
@@ -337,6 +346,14 @@ $("lockBtn").onclick=()=>{localStorage.removeItem("zh_gate");location.reload();}
 
 async function refresh(silent){
   try{
+    if(silent&&document.hidden)return;
+    if(silent&&doc){
+      /* cheap poll: fetch only updated_at, full doc only when changed (saves free quota) */
+      const r=await fetch(SB_ROW+"&select=updated_at",{headers:SB_HEADERS});
+      if(!r.ok)return;
+      const rows=await r.json();
+      if(rows&&rows[0]&&rows[0].updated_at===lastUpdatedAt)return;
+    }
     const d=await loadDoc();
     if(!doc||d.version!==doc.version){
       const had=!!doc;doc=d;render();
@@ -348,7 +365,7 @@ async function enter(){
   $("gate").classList.add("hidden");$("app").classList.remove("hidden");
   try{doc=await loadDoc();render();}
   catch(e){$("maps").innerHTML=`<div class="panel">云端数据连不上，检查网络后点「立即刷新」。</div>`;}
-  setInterval(()=>refresh(true),6000);
+  setInterval(()=>refresh(true),15000);
 }
 async function tryGate(){
   if(Date.now()<lockUntil){$("gateErr").textContent="输错太多次了，等一会儿再试。";return;}
