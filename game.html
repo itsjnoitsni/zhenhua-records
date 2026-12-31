@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>骗子酒馆 · 聚餐版</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#3a2b12,#171106 60%);color:#f5e9d0;min-height:100vh}
+.wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+h1{text-align:center;font-size:34px;margin:14px 0 2px;color:#ffd977;letter-spacing:2px}
+.sub{text-align:center;color:#c9b48a;margin-bottom:20px;font-size:14px}
+.card{background:rgba(255,244,214,.07);border:1px solid rgba(255,217,119,.25);border-radius:18px;padding:16px;margin:14px 0}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid #6b5836;background:#241a0c;color:#fff;font-size:18px;text-align:center}
+input.code{text-transform:uppercase;letter-spacing:8px;font-size:26px;font-weight:700}
+button{width:100%;padding:16px;border:0;border-radius:14px;font-size:19px;font-weight:700;margin-top:12px;cursor:pointer}
+.btn-main{background:linear-gradient(180deg,#ffe29a,#f5c04e);color:#4a3200}
+.btn-pink{background:linear-gradient(180deg,#ff7ab8,#e83e8c);color:#fff}
+.btn-ghost{background:rgba(255,255,255,.1);color:#f5e9d0;border:1px solid rgba(255,217,119,.4)}
+button:disabled{opacity:.45}
+.row{display:flex;gap:10px}.row button{flex:1}
+.bigcode{text-align:center;font-size:52px;font-weight:900;letter-spacing:14px;color:#ffd977;margin:6px 0}
+.seat{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);margin:8px 0;font-size:17px}
+.seat.turn{outline:2px solid #ffd977;background:rgba(255,217,119,.15)}
+.seat.out{opacity:.4;text-decoration:line-through}
+.hand{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.pcard{width:58px;height:82px;border-radius:10px;background:#fff8ea;color:#222;font-size:26px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;border:3px solid transparent;user-select:none}
+.pcard.sel{border-color:#e83e8c;transform:translateY(-10px);background:#ffe3f0}
+.pcard.joker{color:#b8860b}
+.target{text-align:center;font-size:20px}.target b{font-size:34px;color:#ffd977}
+.msg{text-align:center;font-size:17px;line-height:1.6;min-height:54px;color:#ffe9bb}
+.err{background:#7a1230;color:#ffd7e4;padding:12px;border-radius:12px;text-align:center;margin:10px 0;display:none}
+.punish{background:rgba(232,62,140,.18);border:1px solid #e83e8c;border-radius:14px;padding:14px;text-align:center;font-size:19px;margin:12px 0}
+small{color:#c9b48a}
+.rules{font-size:14px;line-height:1.8;color:#e8d9b8}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🍺 骗子酒馆</h1>
+<div class="sub">聚餐版 · 最多 8 人 · 每人一部手机</div>
+<div id="err" class="err"></div>
+<div id="home">
+  <div class="card">
+    <div>你的名字</div>
+    <input id="name" placeholder="比如：扳机振华" maxlength="10">
+    <button class="btn-main" id="createBtn">👑 创建房间（我是房主）</button>
+    <small>建好后把 4 位房间码念给桌上的人，他们打开这个链接输码入座</small>
+  </div>
+  <div class="card">
+    <div>加入别人的房间</div>
+    <input id="code" class="code" placeholder="房间码" maxlength="4">
+    <button class="btn-pink" id="joinBtn">入座</button>
+  </div>
+  <div class="card rules">
+    <b>怎么玩</b>：每局定一张目标牌（如 Q），每人 5 张手牌只有自己看得见。轮流扣着打出 1–3 张，声称「都是 Q」。下一位可以质疑，也可以继续出牌。质疑后翻牌：说谎的、或质疑错的，扣 1 点酒量并抽罚酒/真心话。酒量（3 点）扣完出局，活到最后的人赢。鬼牌算万能牌，声称什么都算真。
+  </div>
+</div>
+<div id="room" style="display:none">
+  <div class="card" id="lobbyBox">
+    <div style="text-align:center">房间码（念给朋友）</div>
+    <div class="bigcode" id="roomCode"></div>
+    <div id="seats"></div>
+    <div id="hostBtns" style="display:none">
+      <div class="row">
+        <button class="btn-ghost" id="addAiBtn">🤖 补一个 AI</button>
+        <button class="btn-ghost" id="removeAiBtn">去掉 AI</button>
+      </div>
+      <button class="btn-main" id="startBtn">🎲 开局</button>
+    </div>
+    <div id="waitMsg" class="msg"></div>
+  </div>
+  <div class="card" id="gameBox" style="display:none">
+    <div class="target">本局目标牌 <b id="target"></b></div>
+    <div class="msg" id="gameMsg"></div>
+    <div id="punishBox"></div>
+    <div id="gameSeats"></div>
+    <div style="text-align:center;margin-top:10px">你的手牌（点选 1–3 张）</div>
+    <div class="hand" id="hand"></div>
+    <div class="row">
+      <button class="btn-pink" id="challengeBtn">🔍 质疑他！</button>
+      <button class="btn-main" id="playBtn">扣牌出牌</button>
+    </div>
+    <button class="btn-ghost" id="nextBtn" style="display:none">下一局发牌</button>
+    <button class="btn-ghost" id="restartBtn" style="display:none">再来一整场</button>
+  </div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
+let client=null,myId=localStorage.getItem("lb_id")||("p"+Math.random().toString(36).slice(2,10));
+localStorage.setItem("lb_id",myId);
+let room=null,state=null,isHost=false,selected=new Set(),brokerIdx=0,joined=false;
+const PUNISH=["罚酒一杯 🍺","真心话：说一件最近的糗事","罚酒半杯，敬全桌一圈","大冒险：模仿在座一个人说话","真心话：手机里最近一张照片是什么","罚酒一杯，不许养鱼 🐟"];
+function err(t){const e=$("err");e.textContent=t;e.style.display=t?"block":"none";}
+function topicState(){return "liarbar2026/"+room+"/state";}
+function topicAction(){return "liarbar2026/"+room+"/action";}
+function connect(cb){
+  err("连接中…");
+  client=mqtt.connect(BROKERS[brokerIdx],{clientId:"lb_"+myId+"_"+Math.random().toString(36).slice(2,6),clean:true,connectTimeout:6000,reconnectPeriod:2000});
+  let done=false;
+  client.on("connect",()=>{if(!done){done=true;err("");cb();}});
+  client.on("error",()=>{if(!done){done=true;brokerIdx++;if(brokerIdx<BROKERS.length){try{client.end(true)}catch(e){} connect(cb);}else err("连不上服务器，换个网络再试");}});
+  client.on("message",(t,payload)=>{
+    let m;try{m=JSON.parse(payload.toString())}catch(e){return}
+    if(t===topicState()){state=m;render();}
+    else if(t===topicAction()&&isHost){handleAction(m);}
+  });
+}
+function publishState(){if(client&&state)client.publish(topicState(),JSON.stringify(state),{retain:true,qos:1});}
+function sendAction(a){a.from=myId;client.publish(topicAction(),JSON.stringify(a),{qos:1});}
+function myName(){const n=$("name").value.trim();if(!n){err("先填你的名字");return null}localStorage.setItem("lb_name",n);return n;}
+$("name").value=localStorage.getItem("lb_name")||"";
+const saved=JSON.parse(localStorage.getItem("lb_room")||"null");
+if(saved){$("code").value=saved.code||"";}
+
+$("createBtn").onclick=()=>{
+  const n=myName();if(!n)return;
+  room=Array.from({length:4},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*31)]).join("");
+  isHost=true;
+  state={code:room,phase:"lobby",hostId:myId,players:[{id:myId,name:n,ai:false,drinks:3,hand:[],out:false}],target:null,turn:null,pile:null,msg:"等朋友入座…",punish:null,round:0,winner:null};
+  connect(()=>{client.subscribe([topicAction(),topicState()]);publishState();enterRoom();});
+};
+$("joinBtn").onclick=()=>{
+  const n=myName();if(!n)return;
+  room=$("code").value.trim().toUpperCase();
+  if(room.length!==4){err("房间码是 4 位");return;}
+  isHost=false;joined=false;
+  connect(()=>{
+    client.subscribe([topicState(),topicAction()]);
+    let tries=0;
+    const iv=setInterval(()=>{
+      tries++;
+      if(state&&state.players.some(p=>p.id===myId)){joined=true;clearInterval(iv);enterRoom();render();return;}
+      if(state&&state.phase!=="lobby"&&!state.players.some(p=>p.id===myId)){clearInterval(iv);err("这局已经开打了，等下一场或让房主重开");return;}
+      sendAction({type:"join",name:n});
+      if(tries===3)err("正在入座…房主手机要保持打开这个页面");
+      if(tries>10){clearInterval(iv);if(!joined)err("没找到这个房间：确认房间码没错、房主已创建房间且页面开着");}
+    },1200);
+  });
+};
+function enterRoom(){
+  localStorage.setItem("lb_room",JSON.stringify({code:room,host:isHost}));
+  $("home").style.display="none";$("room").style.display="block";$("roomCode").textContent=room;
+  if(isHost)$("hostBtns").style.display="block";
+  render();
+}
+function alive(){return state.players.filter(p=>!p.out);}
+function handleAction(a){
+  if(!state)return;
+  if(a.type==="join"){
+    if(state.players.some(p=>p.id===a.from)){publishState();return;}
+    if(state.phase!=="lobby"||state.players.length>=8)return;
+    state.players.push({id:a.from,name:a.name||"朋友",ai:false,drinks:3,hand:[],out:false});
+    state.msg=a.name+" 入座了（"+state.players.length+"/8）";
+    publishState();render();
+  }else if(a.type==="play"){doPlay(a.from,a.cards);}
+  else if(a.type==="challenge"){doChallenge(a.from);}
+  else if(a.type==="next"){nextRound();}
+  else if(a.type==="restart"){restart();}
+}
+$("addAiBtn").onclick=()=>{if(state.players.length>=8)return;const names=["AI·老千","AI·酒仙","AI·影帝","AI·赌神","AI·狐狸","AI·莽夫","AI·笑面虎"];state.players.push({id:"ai"+Math.random().toString(36).slice(2,8),name:names[state.players.length%names.length],ai:true,drinks:3,hand:[],out:false});publishState();render();};
+$("removeAiBtn").onclick=()=>{const i=state.players.map(p=>p.ai).lastIndexOf(true);if(i>=0)state.players.splice(i,1);publishState();render();};
+$("startBtn").onclick=()=>{if(state.players.length<2){err("至少 2 个人才能开局，可以补 AI");return;}err("");state.players.forEach(p=>{p.drinks=3;p.out=false;});state.round=0;state.winner=null;nextRound();};
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function nextRound(){
+  const al=alive();
+  if(al.length<=1){state.phase="over";state.winner=al[0]?al[0].name:null;state.msg="🏆 "+(state.winner||"没人")+" 活到最后，赢了！";publishState();render();return;}
+  state.round++;
+  state.target=["A","K","Q"][Math.floor(Math.random()*3)];
+  let deck=shuffle([].concat(...["A","K","Q"].map(r=>Array(12).fill(r)),Array(6).fill("🃏")));
+  al.forEach(p=>{p.hand=deck.splice(0,5);});
+  state.players.filter(p=>p.out).forEach(p=>p.hand=[]);
+  if(!state.turn||!al.some(p=>p.id===state.turn))state.turn=al[0].id;
+  state.pile=null;state.punish=null;state.phase="playing";
+  state.msg="第 "+state.round+" 局，目标牌 "+state.target+"，轮到 "+nameOf(state.turn);
+  publishState();render();maybeAi();
+}
+function restart(){state.players.forEach(p=>{p.drinks=3;p.out=false;p.hand=[];});state.round=0;state.winner=null;state.turn=state.players[0].id;nextRound();}
+function nameOf(id){const p=state.players.find(x=>x.id===id);return p?p.name:"?";}
+function nextAliveAfter(id){
+  const idx=state.players.findIndex(p=>p.id===id);
+  for(let k=1;k<=state.players.length;k++){const p=state.players[(idx+k)%state.players.length];if(!p.out&&p.hand.length>0)return p;}
+  return null;
+}
+function doPlay(pid,cards){
+  if(state.phase!=="playing"||state.turn!==pid||!cards||cards.length<1||cards.length>3)return;
+  const p=state.players.find(x=>x.id===pid);if(!p)return;
+  const hand=[...p.hand];
+  for(const c of cards){const i=hand.indexOf(c);if(i<0)return;hand.splice(i,1);}
+  p.hand=hand;
+  state.pile={playerId:pid,cards:cards,count:cards.length};
+  const nxt=nextAliveAfter(pid);
+  if(!nxt){state.msg=p.name+" 出完手牌了！";state.phase="roundEnd";publishState();render();return;}
+  state.turn=nxt.id;
+  state.msg=p.name+" 扣了 "+cards.length+" 张，声称都是 "+state.target+"。轮到 "+nxt.name+"：质疑还是继续？";
+  publishState();render();maybeAi();
+}
+function doChallenge(pid){
+  if(state.phase!=="playing"||state.turn!==pid||!state.pile)return;
+  const pile=state.pile,liar=state.players.find(p=>p.id===pile.playerId),challenger=state.players.find(p=>p.id===pid);
+  const truth=pile.cards.every(c=>c===state.target||c==="🃏");
+  const loser=truth?challenger:liar;
+  loser.drinks--;
+  const pun=PUNISH[Math.floor(Math.random()*PUNISH.length)];
+  state.punish=loser.name+"："+pun;
+  state.msg=(truth?"翻牌："+pile.cards.join(" ")+"，全是真的！"+challenger.name+" 质疑错了。":"翻牌："+pile.cards.join(" ")+"，有假牌！"+liar.name+" 说谎被抓。")+" "+loser.name+" 扣 1 点酒量（剩 "+Math.max(loser.drinks,0)+"）";
+  if(loser.drinks<=0){loser.out=true;state.msg+="，"+loser.name+" 喝趴出局！";}
+  state.phase="roundEnd";state.turn=loser.out?(nextAliveAfter(loser.id)||{}).id:loser.id;
+  publishState();render();
+}
+function maybeAi(){
+  if(!isHost||!state||state.phase!=="playing")return;
+  const p=state.players.find(x=>x.id===state.turn);
+  if(!p||!p.ai)return;
+  setTimeout(()=>{
+    if(!state||state.phase!=="playing"||state.turn!==p.id)return;
+    if(state.pile&&Math.random()<0.35){doChallenge(p.id);return;}
+    const truthCards=p.hand.filter(c=>c===state.target||c==="🃏");
+    let cards;
+    if(truthCards.length&&Math.random()<0.7)cards=truthCards.slice(0,1+Math.floor(Math.random()*Math.min(3,truthCards.length)));
+    else cards=shuffle([...p.hand]).slice(0,1+Math.floor(Math.random()*Math.min(2,p.hand.length)));
+    doPlay(p.id,cards);
+  },1400+Math.random()*1200);
+}
+$("playBtn").onclick=()=>{
+  const me=state.players.find(p=>p.id===myId);
+  if(!me||state.turn!==myId)return;
+  const cards=[...selected].map(i=>me.hand[i]);
+  if(cards.length<1||cards.length>3){err("选 1–3 张牌再出");return;}
+  err("");selected.clear();
+  if(isHost)doPlay(myId,cards);else sendAction({type:"play",cards});
+};
+$("challengeBtn").onclick=()=>{if(isHost)doChallenge(myId);else sendAction({type:"challenge"});};
+$("nextBtn").onclick=()=>{if(isHost)nextRound();else sendAction({type:"next"});};
+$("restartBtn").onclick=()=>{if(isHost)restart();else sendAction({type:"restart"});};
+function seatHtml(p){
+  return '<div class="seat '+(state.turn===p.id&&state.phase==="playing"?"turn":"")+(p.out?" out":"")+'"><span>'+(p.ai?"🤖 ":"")+(p.id===myId?"⭐ ":"")+p.name+(p.id===state.hostId?" 👑":"")+'</span><span>'+(p.out?"出局":"🍺".repeat(Math.max(p.drinks,0))+" · "+p.hand.length+" 张")+'</span></div>';
+}
+function render(){
+  if(!state)return;
+  $("roomCode").textContent=state.code;
+  $("seats").innerHTML=state.players.map(seatHtml).join("");
+  $("waitMsg").textContent=isHost?"人齐了点开局，人不够补 AI":"等房主开局…（"+state.players.length+" 人已入座）";
+  const playing=state.phase!=="lobby";
+  $("lobbyBox").style.display=playing?"none":"block";
+  $("gameBox").style.display=playing?"block":"none";
+  if(!playing)return;
+  $("target").textContent=state.target||"";
+  $("gameMsg").textContent=state.msg||"";
+  $("punishBox").innerHTML=state.punish?'<div class="punish">🎭 '+state.punish+'</div>':"";
+  $("gameSeats").innerHTML=state.players.map(seatHtml).join("");
+  const me=state.players.find(p=>p.id===myId);
+  const handEl=$("hand");handEl.innerHTML="";
+  if(me)me.hand.forEach((c,i)=>{
+    const d=document.createElement("div");
+    d.className="pcard"+(c==="🃏"?" joker":"")+(selected.has(i)?" sel":"");
+    d.textContent=c;
+    d.onclick=()=>{selected.has(i)?selected.delete(i):(selected.size<3&&selected.add(i));render();};
+    handEl.appendChild(d);
+  });
+  const myTurn=state.phase==="playing"&&state.turn===myId;
+  $("playBtn").disabled=!myTurn;
+  $("playBtn").textContent=myTurn?"扣牌声称都是 "+state.target:"等别人出牌…";
+  $("challengeBtn").disabled=!(myTurn&&state.pile);
+  $("nextBtn").style.display=state.phase==="roundEnd"?"block":"none";
+  $("restartBtn").style.display=state.phase==="over"?"block":"none";
+}
+</script>
+</body>
+</html>
