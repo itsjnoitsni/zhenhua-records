@@ -39,7 +39,7 @@ small{color:#c9b48a}
 <body>
 <div class="wrap">
 <h1>🍺 骗子酒馆</h1>
-<div class="sub">聚餐版 · 最多 8 人 · 每人一部手机</div>
+<div class="sub">聚餐版 · 最多 8 人 · 每人一部手机 · v2 同步修复版</div><div id="conn" style="text-align:center;font-size:13px;color:#c9b48a"></div>
 <div id="err" class="err"></div>
 <div id="home">
   <div class="card">
@@ -89,10 +89,10 @@ small{color:#c9b48a}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
+const BROKERS=["wss://broker.emqx.io:8084/mqtt"];
 let client=null,myId=localStorage.getItem("lb_id")||("p"+Math.random().toString(36).slice(2,10));
 localStorage.setItem("lb_id",myId);
-let room=null,state=null,isHost=false,selected=new Set(),brokerIdx=0,joined=false;
+let room=null,state=null,isHost=false,selected=new Set(),brokerIdx=0,joined=false,lastSeq=-1,heartbeat=null;
 const PUNISH=["罚酒一杯 🍺","真心话：说一件最近的糗事","罚酒半杯，敬全桌一圈","大冒险：模仿在座一个人说话","真心话：手机里最近一张照片是什么","罚酒一杯，不许养鱼 🐟"];
 function err(t){const e=$("err");e.textContent=t;e.style.display=t?"block":"none";}
 function topicState(){return "liarbar2026/"+room+"/state";}
@@ -101,20 +101,24 @@ function connect(cb){
   err("连接中…");
   client=mqtt.connect(BROKERS[brokerIdx],{clientId:"lb_"+myId+"_"+Math.random().toString(36).slice(2,6),clean:true,connectTimeout:6000,reconnectPeriod:2000});
   let done=false;
-  client.on("connect",()=>{if(!done){done=true;err("");cb();}});
+  client.on("connect",()=>{$("conn").textContent="🟢 已连接";if(room){client.subscribe([topicState(),topicAction()]);if(isHost)publishState();else sendAction({type:"sync"});}if(!done){done=true;err("");cb();}});
+  client.on("close",()=>{$("conn").textContent="🔴 连接断开，自动重连中…";});
+  client.on("offline",()=>{$("conn").textContent="🔴 离线，自动重连中…";});
   client.on("error",()=>{if(!done){done=true;brokerIdx++;if(brokerIdx<BROKERS.length){try{client.end(true)}catch(e){} connect(cb);}else err("连不上服务器，换个网络再试");}});
   client.on("message",(t,payload)=>{
     let m;try{m=JSON.parse(payload.toString())}catch(e){return}
-    if(t===topicState()){state=m;render();}
+    if(t===topicState()){if(isHost)return;if(typeof m.seq==="number"&&m.seq<lastSeq)return;lastSeq=m.seq||0;state=m;if(!joined&&state.players.some(p=>p.id===myId)){joined=true;enterRoom();}render();}
     else if(t===topicAction()&&isHost){handleAction(m);}
   });
 }
-function publishState(){if(client&&state)client.publish(topicState(),JSON.stringify(state),{retain:true,qos:1});}
+function publishState(){if(!client||!state)return;state.seq=(state.seq||0)+1;client.publish(topicState(),JSON.stringify(state),{retain:true,qos:1});}
+function startHeartbeat(){if(heartbeat)clearInterval(heartbeat);heartbeat=setInterval(()=>{if(!client||!room)return;if(isHost)publishState();else sendAction({type:"sync"});},2500);}
 function sendAction(a){a.from=myId;client.publish(topicAction(),JSON.stringify(a),{qos:1});}
 function myName(){const n=$("name").value.trim();if(!n){err("先填你的名字");return null}localStorage.setItem("lb_name",n);return n;}
 $("name").value=localStorage.getItem("lb_name")||"";
 const saved=JSON.parse(localStorage.getItem("lb_room")||"null");
 if(saved){$("code").value=saved.code||"";}
+window.addEventListener("load",()=>{if(saved&&saved.code&&$("name").value.trim()){setTimeout(()=>$("joinBtn").click(),400);}});
 
 $("createBtn").onclick=()=>{
   const n=myName();if(!n)return;
@@ -133,7 +137,7 @@ $("joinBtn").onclick=()=>{
     let tries=0;
     const iv=setInterval(()=>{
       tries++;
-      if(state&&state.players.some(p=>p.id===myId)){joined=true;clearInterval(iv);enterRoom();render();return;}
+      if(state&&state.players.some(p=>p.id===myId)){joined=true;clearInterval(iv);if(state.hostId===myId)isHost=true;enterRoom();render();return;}
       if(state&&state.phase!=="lobby"&&!state.players.some(p=>p.id===myId)){clearInterval(iv);err("这局已经开打了，等下一场或让房主重开");return;}
       sendAction({type:"join",name:n});
       if(tries===3)err("正在入座…房主手机要保持打开这个页面");
@@ -145,6 +149,7 @@ function enterRoom(){
   localStorage.setItem("lb_room",JSON.stringify({code:room,host:isHost}));
   $("home").style.display="none";$("room").style.display="block";$("roomCode").textContent=room;
   if(isHost)$("hostBtns").style.display="block";
+  startHeartbeat();
   render();
 }
 function alive(){return state.players.filter(p=>!p.out);}
@@ -156,7 +161,8 @@ function handleAction(a){
     state.players.push({id:a.from,name:a.name||"朋友",ai:false,drinks:3,hand:[],out:false});
     state.msg=a.name+" 入座了（"+state.players.length+"/8）";
     publishState();render();
-  }else if(a.type==="play"){doPlay(a.from,a.cards);}
+  }else if(a.type==="sync"){publishState();}
+  else if(a.type==="play"){doPlay(a.from,a.cards);}
   else if(a.type==="challenge"){doChallenge(a.from);}
   else if(a.type==="next"){nextRound();}
   else if(a.type==="restart"){restart();}
