@@ -39,13 +39,13 @@ small{color:#c9b48a}
 <body>
 <div class="wrap">
 <h1>🍺 骗子酒馆</h1>
-<div class="sub">聚餐版 · 最多 8 人 · 每人一部手机 · v2 同步修复版</div><div id="conn" style="text-align:center;font-size:13px;color:#c9b48a"></div>
+<div class="sub">聚餐版 · 最多 8 人 · 每人一部手机 · v3 重新开局版</div><div id="conn" style="text-align:center;font-size:13px;color:#c9b48a"></div>
 <div id="err" class="err"></div>
 <div id="home">
   <div class="card">
     <div>你的名字</div>
     <input id="name" placeholder="比如：扳机振华" maxlength="10">
-    <button class="btn-main" id="createBtn">👑 创建房间（我是房主）</button>
+    <button class="btn-main" id="createBtn">👑 创建新房间（我是房主）</button>
     <small>建好后把 4 位房间码念给桌上的人，他们打开这个链接输码入座</small>
   </div>
   <div class="card">
@@ -86,6 +86,11 @@ small{color:#c9b48a}
     <button class="btn-ghost" id="restartBtn" style="display:none">再来一整场</button>
   </div>
 </div>
+  <div class="card" id="roomControls">
+    <button class="btn-main" id="restartAllBtn" style="display:none">🔄 重新开局（保留座位）</button>
+    <button class="btn-ghost" id="leaveBtn">🚪 退出房间</button>
+    <small id="leaveHint">退出后回到首页，可创建新房间或输码加入别的房间</small>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -107,7 +112,7 @@ function connect(cb){
   client.on("error",()=>{if(!done){done=true;brokerIdx++;if(brokerIdx<BROKERS.length){try{client.end(true)}catch(e){} connect(cb);}else err("连不上服务器，换个网络再试");}});
   client.on("message",(t,payload)=>{
     let m;try{m=JSON.parse(payload.toString())}catch(e){return}
-    if(t===topicState()){if(isHost)return;if(typeof m.seq==="number"&&m.seq<lastSeq)return;lastSeq=m.seq||0;state=m;if(!joined&&state.players.some(p=>p.id===myId)){joined=true;enterRoom();}render();}
+    if(t===topicState()){if(isHost)return;if(m.phase==="dissolved"){localStorage.removeItem("lb_room");alert("房主已退出，房间解散");location.reload();return;}if(typeof m.seq==="number"&&m.seq<lastSeq)return;lastSeq=m.seq||0;state=m;if(!joined&&state.players.some(p=>p.id===myId)){joined=true;enterRoom();}render();}
     else if(t===topicAction()&&isHost){handleAction(m);}
   });
 }
@@ -138,7 +143,7 @@ $("joinBtn").onclick=()=>{
     const iv=setInterval(()=>{
       tries++;
       if(state&&state.players.some(p=>p.id===myId)){joined=true;clearInterval(iv);if(state.hostId===myId)isHost=true;enterRoom();render();return;}
-      if(state&&state.phase!=="lobby"&&!state.players.some(p=>p.id===myId)){clearInterval(iv);err("这局已经开打了，等下一场或让房主重开");return;}
+      
       sendAction({type:"join",name:n});
       if(tries===3)err("正在入座…房主手机要保持打开这个页面");
       if(tries>10){clearInterval(iv);if(!joined)err("没找到这个房间：确认房间码没错、房主已创建房间且页面开着");}
@@ -157,7 +162,7 @@ function handleAction(a){
   if(!state)return;
   if(a.type==="join"){
     if(state.players.some(p=>p.id===a.from)){publishState();return;}
-    if(state.phase!=="lobby"||state.players.length>=8)return;
+    if(state.players.length>=8)return;
     state.players.push({id:a.from,name:a.name||"朋友",ai:false,drinks:3,hand:[],out:false});
     state.msg=a.name+" 入座了（"+state.players.length+"/8）";
     publishState();render();
@@ -166,6 +171,7 @@ function handleAction(a){
   else if(a.type==="challenge"){doChallenge(a.from);}
   else if(a.type==="next"){nextRound();}
   else if(a.type==="restart"){restart();}
+  else if(a.type==="leave"){const i=state.players.findIndex(p=>p.id===a.from);if(i>=0){const nm=state.players[i].name;state.players.splice(i,1);if(state.turn===a.from){const nx=nextAliveAfter(a.from);state.turn=nx?nx.id:null;}if(state.pile&&state.pile.playerId===a.from)state.pile=null;state.msg=nm+" 退出了房间（"+state.players.length+"/8）";publishState();render();}}
 }
 $("addAiBtn").onclick=()=>{if(state.players.length>=8)return;const names=["AI·老千","AI·酒仙","AI·影帝","AI·赌神","AI·狐狸","AI·莽夫","AI·笑面虎"];state.players.push({id:"ai"+Math.random().toString(36).slice(2,8),name:names[state.players.length%names.length],ai:true,drinks:3,hand:[],out:false});publishState();render();};
 $("removeAiBtn").onclick=()=>{const i=state.players.map(p=>p.ai).lastIndexOf(true);if(i>=0)state.players.splice(i,1);publishState();render();};
@@ -241,7 +247,17 @@ $("playBtn").onclick=()=>{
 };
 $("challengeBtn").onclick=()=>{if(isHost)doChallenge(myId);else sendAction({type:"challenge"});};
 $("nextBtn").onclick=()=>{if(isHost)nextRound();else sendAction({type:"next"});};
-$("restartBtn").onclick=()=>{if(isHost)restart();else sendAction({type:"restart"});};
+$("restartBtn").onclick=()=>{if(!isHost)return;if(state.players.length<2){err("至少 2 个人才能重新开局");return;}if(confirm("重新开局？保留座位，酒量和手牌全部重置")){selected.clear();restart();}};
+$("restartAllBtn").onclick=()=>{if(!isHost)return;if(state.players.length<2){err("至少 2 个人才能重新开局，可以补 AI");return;}if(!confirm("重新开局？保留座位，酒量和手牌全部重置"))return;err("");selected.clear();restart();};
+$("leaveBtn").onclick=()=>{
+  if(!confirm(isHost?"你是房主，退出后房间解散，其他人回到首页。确定退出？":"确定退出这个房间？"))return;
+  localStorage.removeItem("lb_room");
+  try{
+    if(isHost&&state){state.phase="dissolved";state.msg="房主已退出，房间解散";publishState();}
+    else if(client)sendAction({type:"leave"});
+  }catch(e){}
+  setTimeout(()=>location.reload(),600);
+};
 function seatHtml(p){
   return '<div class="seat '+(state.turn===p.id&&state.phase==="playing"?"turn":"")+(p.out?" out":"")+'"><span>'+(p.ai?"🤖 ":"")+(p.id===myId?"⭐ ":"")+p.name+(p.id===state.hostId?" 👑":"")+'</span><span>'+(p.out?"出局":"🍺".repeat(Math.max(p.drinks,0))+" · "+p.hand.length+" 张")+'</span></div>';
 }
@@ -250,7 +266,7 @@ function render(){
   $("roomCode").textContent=state.code;
   $("seats").innerHTML=state.players.map(seatHtml).join("");
   $("waitMsg").textContent=isHost?"人齐了点开局，人不够补 AI":"等房主开局…（"+state.players.length+" 人已入座）";
-  const playing=state.phase!=="lobby";
+  $("restartAllBtn").style.display=isHost?"block":"none";const playing=state.phase!=="lobby";
   $("lobbyBox").style.display=playing?"none":"block";
   $("gameBox").style.display=playing?"block":"none";
   if(!playing)return;
@@ -272,7 +288,7 @@ function render(){
   $("playBtn").textContent=myTurn?"扣牌声称都是 "+state.target:"等别人出牌…";
   $("challengeBtn").disabled=!(myTurn&&state.pile);
   $("nextBtn").style.display=state.phase==="roundEnd"?"block":"none";
-  $("restartBtn").style.display=state.phase==="over"?"block":"none";
+  $("restartBtn").style.display=isHost?"block":"none";$("restartBtn").textContent="🔄 重新开局（保留座位）";
 }
 </script>
 </body>
